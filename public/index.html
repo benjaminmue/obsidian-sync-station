@@ -69,7 +69,7 @@
       </div>
       <div id="vault-manual" class="hidden">
         <label>Available remote vaults</label>
-        <pre class="logs" id="vault-listing" style="max-height:160px">…</pre>
+        <pre class="logs logs-short" id="vault-listing">…</pre>
         <label for="vault-name">Vault name or ID (copy from the list above)</label>
         <input type="text" id="vault-name" autocomplete="off" />
       </div>
@@ -93,17 +93,17 @@
     <!-- Dashboard -->
     <section class="card hidden" id="view-dash">
       <div class="spread">
-        <h2 style="margin:0">Sync</h2>
+        <h2 class="m-0">Sync</h2>
         <span class="badge" id="sync-badge">…</span>
       </div>
-      <p class="kv" style="margin-top:8px">Vault: <b id="dash-vault">-</b> · Device: <b id="dash-device">-</b> · Encryption: <b id="dash-enc">-</b></p>
+      <p class="kv mt-8">Vault: <b id="dash-vault">-</b> · Device: <b id="dash-device">-</b> · Encryption: <b id="dash-enc">-</b></p>
       <div class="warn hidden" id="sync-perm-warn"></div>
       <div class="row">
         <button id="sync-start" class="secondary">Start</button>
         <button id="sync-stop" class="secondary">Stop</button>
         <button id="sync-refresh" class="secondary">Refresh</button>
       </div>
-      <div class="row" style="align-items:flex-end">
+      <div class="row align-end">
         <div>
           <label for="sync-mode">Sync mode</label>
           <select id="sync-mode">
@@ -124,7 +124,7 @@
     <!-- Backup (only when BACKUP=true) -->
     <section class="card hidden" id="view-backup">
       <div class="spread">
-        <h2 style="margin:0">Backup</h2>
+        <h2 class="m-0">Backup</h2>
         <span class="badge" id="backup-badge">…</span>
       </div>
       <p class="hint">Scheduled tar.gz snapshots of the vault to the mapped backup volume on your server storage.</p>
@@ -144,8 +144,8 @@
         <button id="backup-run">Run backup now</button>
       </div>
       <div class="msg" id="backup-msg"></div>
-      <p class="kv" id="backup-mirror" style="margin-top:12px"></p>
-      <label style="margin-top:8px">Snapshots</label>
+      <p class="kv mt-12" id="backup-mirror"></p>
+      <label class="mt-8">Snapshots</label>
       <div id="backup-list" class="snaplist">None yet.</div>
       <label>Backup log</label>
       <pre class="logs" id="backup-logs">No logs yet.</pre>
@@ -154,14 +154,14 @@
     <!-- Off-site backup via restic (only when RESTIC_REPOSITORY is set) -->
     <section class="card hidden" id="view-restic">
       <div class="spread">
-        <h2 style="margin:0">Off-site backup (restic)</h2>
+        <h2 class="m-0">Off-site backup (restic)</h2>
         <span class="badge" id="restic-badge">…</span>
       </div>
       <p class="hint">Encrypted vault backups to a restic repository (local path or cloud: S3, B2, SFTP …). Repo and credentials come from environment variables. Runs automatically after each local backup.</p>
       <p class="kv">Repository: <b id="restic-repo">-</b> · Last run: <b id="restic-last">never</b></p>
       <button id="restic-run">Run restic backup now</button>
       <div class="msg" id="restic-msg"></div>
-      <label style="margin-top:12px">Snapshots</label>
+      <label class="mt-12">Snapshots</label>
       <div id="restic-list" class="snaplist">None yet.</div>
       <label>restic log</label>
       <pre class="logs" id="restic-logs">No logs yet.</pre>

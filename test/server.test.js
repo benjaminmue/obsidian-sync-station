@@ -1,6 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -161,4 +161,43 @@ test("restore into the vault refuses while a backup runs, and vice versa", async
     const sync = await app.inject({ method: "POST", url: "/api/sync/start", cookies });
     assert.equal(sync.json().error, "busy");
   });
+});
+
+test("every response carries the security headers, API and web UI alike", async () => {
+  for (const url of ["/", "/app.js", "/api/health", "/api/settings"]) {
+    const res = await app.inject({ method: "GET", url });
+    assert.match(res.headers["content-security-policy"], /frame-ancestors 'none'/, url);
+    assert.match(res.headers["content-security-policy"], /script-src 'self'(;|$)/, url);
+    assert.equal(res.headers["x-frame-options"], "DENY", url);
+    assert.equal(res.headers["x-content-type-options"], "nosniff", url);
+    assert.equal(res.headers["referrer-policy"], "no-referrer", url);
+  }
+});
+
+test("the web UI has no inline script or style the CSP would block", () => {
+  const html = readFileSync(join(import.meta.dirname, "..", "public", "index.html"), "utf8");
+  assert.doesNotMatch(html, /\sstyle=/, "inline style attribute");
+  assert.doesNotMatch(html, /<style[\s>]/, "inline <style> block");
+  assert.doesNotMatch(html, /\son[a-z]+=/, "inline event handler");
+  for (const [, attrs] of html.matchAll(/<script([^>]*)>/g)) assert.match(attrs, /\ssrc="\//, "inline <script>");
+});
+
+test("X-Forwarded-* counts only from a trusted proxy", async () => {
+  const cookies = await signedIn();
+  // The origin check compares Origin with the request host. A forged
+  // X-Forwarded-Host must not make a foreign origin look like our own.
+  const forged = {
+    method: "POST",
+    url: "/api/logout",
+    cookies,
+    headers: { host: "tower:8080", origin: "http://evil.example", "x-forwarded-host": "evil.example" },
+  };
+  const untrusted = await buildApp();
+  assert.equal((await untrusted.inject(forged)).statusCode, 403, "default: no proxy trusted");
+  await untrusted.close();
+
+  // inject() connects from 127.0.0.1, so listing it makes the caller a trusted proxy.
+  const trusted = await buildApp({ trustProxy: ["127.0.0.1"] });
+  assert.equal((await trusted.inject(forged)).statusCode, 200, "listed proxy may set the forwarded host");
+  await trusted.close();
 });

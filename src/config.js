@@ -29,6 +29,19 @@ export const MIRROR_ENABLED = String(process.env.MIRROR || "false").toLowerCase(
 export const MIRROR_DIR = process.env.MIRROR_DIR || "/mirror";
 export const WEBUI_PORT = Number(process.env.WEBUI_PORT || 8080);
 
+// Reverse proxies whose X-Forwarded-* headers are honoured (HTTPS detection for
+// the Secure cookie, forwarded host for the origin check). Comma-separated IPs
+// or CIDRs, e.g. "172.17.0.1" or "10.0.0.5,10.0.1.0/24". Unset: no proxy is
+// trusted and the headers are ignored, which is right for direct LAN access.
+export function parseTrustedProxies(value) {
+  const list = String(value || "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  return list.length > 0 ? list : false;
+}
+export const TRUSTED_PROXIES = parseTrustedProxies(process.env.TRUSTED_PROXIES);
+
 const SETTINGS_FILE = join(CONFIG_DIR, "settings.json");
 
 // Nested settings objects that get a deep (one level) merge with defaults.
