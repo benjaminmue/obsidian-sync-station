@@ -8,6 +8,8 @@ on:
     branches: [main, beta]
   pull_request:
   workflow_dispatch:
+  # docker-publish.yml runs this whole gate before it builds and pushes an image.
+  workflow_call:
   schedule:
     # Monday morning: new advisories land against dependencies that have not
     # changed since the last commit. Without this the finding waits for the
@@ -22,15 +24,22 @@ jobs:
     name: Secrets
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0          # gitleaks needs the whole history
 
       - name: Install gitleaks
+        # Same pattern as Trivy: download to a file and check a pinned checksum
+        # before unpacking. A piped `curl | tar` would also hide a failed download.
+        shell: bash
         run: |
+          set -euo pipefail
           VERSION=8.30.1
-          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz" \
-            | tar -xz -C /usr/local/bin gitleaks
+          SHA256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          curl -sSLo gitleaks.tgz --retry 3 "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar -xzf gitleaks.tgz -C /usr/local/bin gitleaks
+          rm gitleaks.tgz
           gitleaks version
 
       - name: Scan the full history
@@ -60,12 +69,36 @@ jobs:
             exit 1
           fi
 
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+
+      - name: npm test
+        # pipefail: without it the tee would hide a failing test run. A skipped
+        # or todo test fails the job too, so a test cannot be switched off quietly.
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm test 2>&1 | tee test-output.txt
+          if ! grep -qE '^ℹ skipped 0$' test-output.txt || ! grep -qE '^ℹ todo 0$' test-output.txt; then
+            echo "::error::Skipped or todo tests found"
+            exit 1
+          fi
+
   dependencies:
     name: Dependencies
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
 
@@ -78,7 +111,7 @@ jobs:
     name: Image
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build the image
         # --pull and --no-cache: the scan must see what a release build ships

@@ -156,11 +156,23 @@ pick your vault, and start syncing.
 | `NTFY_URL` | none | Optional ntfy topic URL for push notifications (also settable in UI) |
 | `NTFY_TOKEN` | none | Optional ntfy access token (Bearer) for auth-protected servers (also settable in UI) |
 | `WEBUI_PORT` | `8080` | Web UI port |
+| `TRUSTED_PROXIES` | none | Reverse proxy IPs/CIDRs (comma-separated) whose `X-Forwarded-*` headers count, see below |
 | `DEVICE_NAME` | `obsidian-sync-station` | Label in Obsidian Sync history |
 | `PUID` | `99` | User ID the container runs as (`99` = Unraid's `nobody`) |
 | `PGID` | `100` | Group ID the container runs as (`100` = Unraid's `users`) |
 | `UMASK` | `0002` | Mask for everything written: `0664` files, `0775` folders |
 | `FIX_PERMISSIONS` | `true` | One-time ownership migration on start (see below) |
+
+### Behind a reverse proxy
+
+By default the station trusts no proxy and ignores `X-Forwarded-For`,
+`X-Forwarded-Proto` and `X-Forwarded-Host`. Direct LAN access (the default
+setup) needs nothing else. Behind a reverse proxy that terminates HTTPS, set
+`TRUSTED_PROXIES` to the address the proxy connects from (for example
+`TRUSTED_PROXIES=172.17.0.1`, or a CIDR such as `10.0.1.0/24`), so the station
+sees HTTPS and marks the session cookie `Secure`. Without it the UI keeps
+working through the proxy, the cookie just loses the `Secure` flag. Versions up
+to 0.6.8 trusted every proxy.
 
 ### File ownership
 

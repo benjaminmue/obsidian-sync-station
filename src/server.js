@@ -10,6 +10,7 @@ import { readFileSync, realpathSync } from "node:fs";
 
 import {
   WEBUI_PORT,
+  TRUSTED_PROXIES,
   BACKUP_ENABLED,
   ensureDirs,
   loadSettings,
@@ -28,7 +29,7 @@ import * as ob from "./ob.js";
 import * as backup from "./backup.js";
 import * as restic from "./restic.js";
 import { log } from "./logger.js";
-import { registerWebUi } from "./webui.js";
+import { registerWebUi, registerSecurityHeaders } from "./webui.js";
 import { registerRequestGuards, createLoginLimiter } from "./guards.js";
 import { withLock, RESTORE_VAULT } from "./lock.js";
 
@@ -62,9 +63,11 @@ const SETTINGS_UNREADABLE = { error: "settings-unreadable" };
 // Builds the app with every route registered, without listening or starting
 // anything in the background, so tests can run against the real route table.
 // `onRoute` lets a caller observe each route as it is registered.
-export async function buildApp({ onRoute } = {}) {
-  const app = Fastify({ logger: false, trustProxy: true });
+export async function buildApp({ onRoute, trustProxy = TRUSTED_PROXIES } = {}) {
+  // Only the configured proxies may set X-Forwarded-*; see TRUSTED_PROXIES.
+  const app = Fastify({ logger: false, trustProxy });
   if (onRoute) app.addHook("onRoute", onRoute);
+  registerSecurityHeaders(app);
 
   // Tolerate body-less POSTs that still send `Content-Type: application/json`
   // (fetch does this): an empty body parses to {} instead of a 400.
@@ -152,6 +155,7 @@ export async function buildApp({ onRoute } = {}) {
       loginLimiter.fail();
       return reply.code(401).send({ error: "invalid-password" });
     }
+    loginLimiter.succeed();
     createSession(request, reply);
     return { ok: true };
   });

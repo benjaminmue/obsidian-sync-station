@@ -6,6 +6,36 @@ import fastifyStatic from "@fastify/static";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+// Sent with every response, API included. The UI loads only its own script,
+// stylesheet and icon and talks only to its own API, so 'self' covers it; no
+// inline script or style is allowed. frame-ancestors and X-Frame-Options stop
+// the UI from being framed (clickjacking).
+export const SECURITY_HEADERS = {
+  "Content-Security-Policy": [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; "),
+  "X-Frame-Options": "DENY",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+};
+
+export function registerSecurityHeaders(app) {
+  app.addHook("onSend", async (_request, reply, payload) => {
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+      if (!reply.hasHeader(name)) reply.header(name, value);
+    }
+    return payload;
+  });
+}
+
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const REVALIDATE = "no-cache";
 
