@@ -33,10 +33,12 @@ fi
 # EACCES. The cache is pinned explicitly for the same reason.
 OB_HOME="$CONFIG_DIR/ob-home"
 export HOME="$OB_HOME"
-export NPM_CONFIG_PREFIX="$CONFIG_DIR/npm-global"
 export NPM_CONFIG_CACHE="$CONFIG_DIR/npm-cache"
-export PATH="$NPM_CONFIG_PREFIX/bin:$PATH"
-mkdir -p "$OB_HOME" "$NPM_CONFIG_PREFIX" "$NPM_CONFIG_CACHE"
+# The `ob` client lives in its own npm project inside the config volume (see the
+# install step below); its bin directory is how the server finds `ob`.
+OB_CLIENT_DIR="$CONFIG_DIR/ob-client"
+export PATH="$OB_CLIENT_DIR/node_modules/.bin:$PATH"
+mkdir -p "$OB_HOME" "$NPM_CONFIG_CACHE"
 
 # Existing installs (<= 0.5.6) ran as root, so every synced file is root:root and
 # would be unwritable once we drop privileges. The first start migrates the whole
@@ -128,33 +130,48 @@ fi
 # this image. We install it from the official npm registry into the persistent
 # config volume on first start, so we never redistribute Obsidian's code.
 #
-# The install outlives the image, but its native modules (better-sqlite3) are
-# built for one Node ABI. After a Node major upgrade in the image they fail to
-# load with ERR_DLOPEN_FAILED and every sync run dies. So the ABI the client was
-# installed under is recorded, and a mismatch (or an install from before the
-# record existed) removes the client so it is installed fresh below.
-OB_PKG="$NPM_CONFIG_PREFIX/lib/node_modules/obsidian-headless"
-ABI_FILE="$NPM_CONFIG_PREFIX/.node-abi"
+# The version is pinned: the image carries only the manifest and lockfile from
+# ob-client/ (no Obsidian code), and `npm ci` installs exactly that tree with
+# integrity checks. Dependabot proposes updates to the manifest like any other
+# dependency.
+#
+# The install outlives the image, so it is redone when it no longer matches:
+#   - another lockfile: the image pins a different version,
+#   - another Node ABI: its native modules (better-sqlite3) are built for one
+#     ABI and fail with ERR_DLOPEN_FAILED after a Node major upgrade,
+#   - no record at all: an earlier install failed half-way.
+# The record is written only after a successful install.
+OB_CLIENT_SRC="${OB_CLIENT_SRC:-/app/ob-client}"
+OB_RECORD="$OB_CLIENT_DIR/.installed-abi"
 NODE_ABI="$(node -p process.versions.modules 2>/dev/null || true)"
-if [ -n "$NODE_ABI" ] && [ -d "$OB_PKG" ] \
-   && [ "$(cat "$ABI_FILE" 2>/dev/null)" != "$NODE_ABI" ]; then
-  echo '{"level":"warn","msg":"obsidian-headless was installed for another Node.js version, reinstalling for ABI '"$NODE_ABI"'"}'
-  rm -rf "$OB_PKG" "$NPM_CONFIG_PREFIX/bin/ob" "$ABI_FILE"
+
+# Installs up to 0.6.8 put an unpinned `ob` into a global npm prefix that is no
+# longer on PATH. Only disk space is at stake, so a failure must not stop the start.
+LEGACY_PREFIX="$CONFIG_DIR/npm-global"
+if [ -d "$LEGACY_PREFIX" ]; then
+  echo '{"level":"info","msg":"removing the unpinned obsidian-headless install of an earlier version"}'
+  rm -rf "$LEGACY_PREFIX" 2>/dev/null \
+    || echo '{"level":"warn","msg":"could not remove '"$LEGACY_PREFIX"', delete it by hand"}'
 fi
 
-if ! command -v ob >/dev/null 2>&1; then
-  echo '{"level":"info","msg":"installing obsidian-headless from npm (first run)"}'
+if [ ! -x "$OB_CLIENT_DIR/node_modules/.bin/ob" ] \
+   || ! cmp -s "$OB_CLIENT_SRC/package-lock.json" "$OB_CLIENT_DIR/package-lock.json" \
+   || [ "$(cat "$OB_RECORD" 2>/dev/null)" != "$NODE_ABI" ]; then
+  rm -f "$OB_RECORD" 2>/dev/null || true
+  echo '{"level":"info","msg":"installing the pinned obsidian-headless from npm"}'
   # Install in the background so the web UI comes up immediately; the UI polls
   # and shows an "installing" notice until `ob` is ready. Runs as the target
   # user, otherwise the install itself would recreate root-owned files.
   (
-    if $RUNAS env HOME="$OB_HOME" npm install -g obsidian-headless >/tmp/ob-install.log 2>&1; then
+    # Created as the target user: a root-owned directory would stay unwritable
+    # for npm when FIX_PERMISSIONS=false skips the ownership repair.
+    if $RUNAS mkdir -p "$OB_CLIENT_DIR" \
+       && $RUNAS cp "$OB_CLIENT_SRC/package.json" "$OB_CLIENT_SRC/package-lock.json" "$OB_CLIENT_DIR/" \
+       && $RUNAS env HOME="$OB_HOME" npm ci --prefix "$OB_CLIENT_DIR" --no-audit --no-fund >/tmp/ob-install.log 2>&1; then
       echo '{"level":"info","msg":"obsidian-headless installed"}'
       # Written as the target user, so the drift probe does not flag it.
-      if [ -n "$NODE_ABI" ]; then
-        printf '%s\n' "$NODE_ABI" | $RUNAS tee "$ABI_FILE" >/dev/null \
-          || echo '{"level":"warn","msg":"could not record the Node ABI of the ob install"}'
-      fi
+      printf '%s\n' "$NODE_ABI" | $RUNAS tee "$OB_RECORD" >/dev/null \
+        || echo '{"level":"warn","msg":"could not record the Node ABI of the ob install"}'
     else
       echo '{"level":"error","msg":"obsidian-headless install failed, see /tmp/ob-install.log"}'
     fi

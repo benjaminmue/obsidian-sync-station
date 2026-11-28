@@ -74,6 +74,10 @@ jobs:
         # weekly business, not a reason to block a pull request.
         run: npm audit --audit-level=high
 
+      - name: npm audit (ob client)
+        # The pinned obsidian-headless tree the entrypoint installs at start.
+        run: npm audit --audit-level=high --prefix ob-client
+
   image:
     name: Image
     runs-on: ubuntu-latest

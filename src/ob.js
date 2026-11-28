@@ -18,6 +18,14 @@ const OB_BIN = process.env.OB_BIN || "ob";
 // config volume so a container restart keeps the session.
 const childEnv = { ...process.env, HOME: OB_HOME };
 
+// Every option value travels as one `--name=value` argument. As a separate
+// argument, a value starting with "-" (a password, a vault name) depends on
+// the CLI parser to not read it as an option; the joined form is unambiguous.
+// ob's parser (commander) splits at the first "=", so "=" in the value is kept.
+function flag(name, value) {
+  return `--${name}=${value}`;
+}
+
 // Replaces every occurrence of the given secrets with ***. ob may echo a
 // password back in an error message, and its output reaches the UI and the
 // sync log.
@@ -75,8 +83,8 @@ export async function isInstalled() {
 }
 
 export function login({ email, password, mfa }) {
-  const args = ["login", "--email", email, "--password", password];
-  if (mfa) args.push("--mfa", mfa);
+  const args = ["login", flag("email", email), flag("password", password)];
+  if (mfa) args.push(flag("mfa", mfa));
   return run(args, [password, mfa]);
 }
 
@@ -110,14 +118,14 @@ export function setup({ vault, encryption, password, deviceName }) {
   if (encryption === "end-to-end" && !password) {
     return Promise.resolve({ ok: false, error: "encryption-password-required" });
   }
-  const args = ["sync-setup", "--vault", vault, "--path", VAULT_DIR];
-  if (encryption === "end-to-end") args.push("--password", password);
-  if (deviceName) args.push("--device-name", deviceName);
+  const args = ["sync-setup", flag("vault", vault), flag("path", VAULT_DIR)];
+  if (encryption === "end-to-end") args.push(flag("password", password));
+  if (deviceName) args.push(flag("device-name", deviceName));
   return run(args, [password]);
 }
 
 export function status() {
-  return run(["sync-status", "--path", VAULT_DIR]);
+  return run(["sync-status", flag("path", VAULT_DIR)]);
 }
 
 // --- Continuous sync supervision -------------------------------------------
@@ -274,7 +282,7 @@ export function startSync() {
 async function runOnce() {
   if (oneShot) return;
   pushLog("[station] running one-shot sync");
-  const { proc, done } = exec(["sync", "--path", VAULT_DIR]);
+  const { proc, done } = exec(["sync", flag("path", VAULT_DIR)]);
   oneShot = proc;
   const res = await done;
   oneShot = null;
@@ -312,7 +320,7 @@ function startInterval() {
 // Continuous mode: ob's own long-running watcher, supervised with restart.
 function startContinuous() {
   startedAt = Date.now();
-  child = spawn(OB_BIN, ["sync", "--path", VAULT_DIR, "--continuous"], {
+  child = spawn(OB_BIN, ["sync", flag("path", VAULT_DIR), "--continuous"], {
     env: childEnv,
   });
   // Once a run stays healthy past the grace window, clear the startup-failure
