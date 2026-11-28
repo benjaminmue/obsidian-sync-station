@@ -78,6 +78,11 @@ jobs:
         with:
           node-version: "26"
 
+      - name: Install restic
+        # test/restic.test.js skips itself without the binary; the skip check
+        # below would then fail the job, so the CI provides it.
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq restic
+
       - name: npm ci
         run: npm ci --no-audit --no-fund
 
