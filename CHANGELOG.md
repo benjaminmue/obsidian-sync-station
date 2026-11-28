@@ -5,6 +5,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Security
+- **Security headers on every response:** Content-Security-Policy (`'self'` only,
+  `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer`. Inline styles in the UI moved to CSS classes.
+- **Proxy trust is opt-in:** `X-Forwarded-*` headers only count from addresses in the new
+  `TRUSTED_PROXIES` variable. Up to 0.6.8 every proxy was trusted. Behind an HTTPS reverse
+  proxy, set it to keep the `Secure` session cookie.
+- **Sign-in limiter backs off:** every window that ends at 10 failures doubles the next one, up
+  to one hour, so sustained guessing drops from about 14400 to under 300 tries a day.
+- **CI:** tests run in the security gate, the image is published only after the whole gate
+  passed, actions are pinned to commit SHAs, the gitleaks download is checksum-verified.
+
 ## [0.6.8] - 2026-11-27
 
 ### Changed
