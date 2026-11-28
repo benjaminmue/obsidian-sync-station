@@ -39,6 +39,8 @@ export function enabled() {
   return RESTIC_ENABLED;
 }
 
+// Option values are passed as `--name=value` so a value with a leading '-'
+// (device name, path) is never read as a separate option.
 async function run(args) {
   try {
     const { stdout, stderr } = await execFileAsync(RESTIC_BIN, args, {
@@ -81,7 +83,7 @@ export async function backup() {
     const ready = await ensureRepo();
     if (!ready.ok) throw new Error("repo init failed: " + ready.error);
     const device = loadSettings().deviceName;
-    const res = await run(["backup", VAULT_DIR, "--tag", TAG, "--host", device]);
+    const res = await run(["backup", `--tag=${TAG}`, `--host=${device}`, "--", VAULT_DIR]);
     // restic exit code 3 = snapshot created but some files could not be read
     // (common when the live-synced vault has a file mid-write). Treat as a
     // warning, not a hard failure, the snapshot still exists.
@@ -91,7 +93,7 @@ export async function backup() {
       throw new Error(res.error);
     }
     const keep = Math.max(1, Number(loadSettings().backup.retention) || 1);
-    const forget = await run(["forget", "--keep-last", String(keep), "--prune", "--tag", TAG]);
+    const forget = await run(["forget", `--keep-last=${keep}`, "--prune", `--tag=${TAG}`]);
     if (!forget.ok) throw new Error("backup ok but forget/prune failed: " + forget.error);
     lastRun = { ts: localTimestamp(), ok: true };
     logBuffer.push("restic backup done");
@@ -109,7 +111,7 @@ export async function backup() {
 
 export async function snapshots() {
   if (!RESTIC_ENABLED) return [];
-  const res = await run(["snapshots", "--json", "--tag", TAG]);
+  const res = await run(["snapshots", "--json", `--tag=${TAG}`]);
   if (!res.ok) return [];
   try {
     const arr = JSON.parse(res.text);
@@ -138,7 +140,7 @@ async function restoreSnapshot(id) {
   const dest = join(RESTORE_DIR, "restic-" + id);
   try {
     mkdirSync(dest, { recursive: true });
-    const res = await run(["restore", id, "--target", dest]);
+    const res = await run(["restore", `--target=${dest}`, id]);
     if (!res.ok) throw new Error(res.error);
     logBuffer.push(`restored restic snapshot ${id} to ${dest}`);
     return { ok: true, path: dest };

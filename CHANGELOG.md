@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Changed
+- **restic options are passed as `--name=value`** (`--host`, `--tag`, `--target`, `--keep-last`), and the vault path follows `--`. A value with a leading `-`, such as a device name, can no longer be read as a separate option.
 - **The `ob` client is pinned (obsidian-headless 0.0.14).** Until now every fresh container and
   every reinstall after a Node.js upgrade pulled whatever `latest` was, without a lockfile. The
   version now lives in `ob-client/package.json` with its lockfile; the image carries only these two
