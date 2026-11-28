@@ -13,6 +13,8 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 const ENTRYPOINT = fileURLToPath(new URL("../docker-entrypoint.sh", import.meta.url));
+// The manifest the image ships in /app/ob-client.
+const OB_CLIENT_SRC = fileURLToPath(new URL("../ob-client", import.meta.url));
 
 // Build a sandbox: stub binaries that append their argv to a trace file, plus
 // empty config/vault/backup/mirror directories.
@@ -48,6 +50,7 @@ function run(sb, env = {}) {
       VAULT_DIR: join(sb.root, "vault"),
       BACKUP_DIR: join(sb.root, "backup"),
       MIRROR_DIR: join(sb.root, "mirror"),
+      OB_CLIENT_SRC,
       ...env,
     },
     encoding: "utf8",
@@ -223,55 +226,93 @@ test("honours an externally supplied --user instead of calling gosu", () => {
   assert.match(trace, /^env HOME=\S+ node src\/server\.js/m);
 });
 
-test("installs the ob client as the target user, not as root", () => {
+test("installs the pinned ob client as the target user, not as root", () => {
   const sb = sandbox();
   const trace = run(sb);
-  assert.match(trace, /gosu 99:100 env HOME=\S+ npm install -g obsidian-headless/);
+  assert.match(trace, /gosu 99:100 mkdir -p \S+\/config\/ob-client/);
+  assert.match(trace, /gosu 99:100 cp \S+\/package\.json \S+\/package-lock\.json \S+\/config\/ob-client\//);
+  assert.match(trace, /gosu 99:100 env HOME=\S+ npm ci --prefix \S+\/config\/ob-client /);
+  // Never the unpinned global install of <= 0.6.8.
+  assert.doesNotMatch(trace, /npm install/);
 });
 
-// An `ob` install left in the config volume by an earlier image, recorded (or not)
-// under the given Node ABI.
-function installedOb(sb, abi) {
-  const prefix = join(sb.root, "config", "npm-global");
-  mkdirSync(join(prefix, "lib", "node_modules", "obsidian-headless"), { recursive: true });
-  mkdirSync(join(prefix, "bin"), { recursive: true });
-  writeFileSync(join(prefix, "bin", "ob"), "#!/bin/sh\n");
-  chmodSync(join(prefix, "bin", "ob"), 0o755);
-  if (abi) writeFileSync(join(prefix, ".node-abi"), `${abi}\n`);
-  return prefix;
+test("the ob client manifest pins one exact version, matching its lockfile", () => {
+  const pkg = JSON.parse(readFileSync(join(OB_CLIENT_SRC, "package.json"), "utf8"));
+  const lock = JSON.parse(readFileSync(join(OB_CLIENT_SRC, "package-lock.json"), "utf8"));
+  const pinned = pkg.dependencies["obsidian-headless"];
+  assert.match(pinned, /^\d+\.\d+\.\d+$/, "a range would let a fresh container pick another version");
+  assert.deepEqual(Object.keys(pkg.dependencies), ["obsidian-headless"]);
+  assert.deepEqual(lock.packages[""].dependencies, pkg.dependencies, "lockfile out of sync, run npm install in ob-client");
+  assert.equal(lock.packages["node_modules/obsidian-headless"].version, pinned);
+});
+
+// An `ob` install left in the config volume by an earlier start: the given
+// lockfile content and the Node ABI it was recorded under (null: no record).
+function installedOb(sb, { abi = "147", lock = readFileSync(join(OB_CLIENT_SRC, "package-lock.json"), "utf8") } = {}) {
+  const dir = join(sb.root, "config", "ob-client");
+  mkdirSync(join(dir, "node_modules", ".bin"), { recursive: true });
+  writeFileSync(join(dir, "node_modules", ".bin", "ob"), "#!/bin/sh\n");
+  chmodSync(join(dir, "node_modules", ".bin", "ob"), 0o755);
+  writeFileSync(join(dir, "package-lock.json"), lock);
+  if (abi) writeFileSync(join(dir, ".installed-abi"), `${abi}\n`);
+  return dir;
 }
 
-test("keeps an ob install built for the current Node ABI", () => {
+test("keeps an ob install that matches the pinned lockfile and the Node ABI", () => {
   const sb = sandbox();
-  const prefix = installedOb(sb, "147");
+  const dir = installedOb(sb);
   const trace = run(sb);
-  assert.doesNotMatch(trace, /npm install/);
-  assert.ok(existsSync(join(prefix, "bin", "ob")));
+  assert.doesNotMatch(trace, /npm ci/);
+  assert.ok(existsSync(join(dir, ".installed-abi")));
+});
+
+test("reinstalls ob when the image pins another version", () => {
+  const sb = sandbox();
+  const dir = installedOb(sb, { lock: '{"lockfileVersion":3,"packages":{}}\n' });
+  const trace = run(sb);
+  assert.match(trace, /gosu 99:100 env HOME=\S+ npm ci --prefix \S+\/config\/ob-client /);
+  // Dropped before the install starts, so an interrupted install is redone.
+  assert.ok(!existsSync(join(dir, ".installed-abi")));
 });
 
 test("reinstalls ob after a Node major upgrade (stale native modules)", () => {
   // 0.6.5 moved the image from Node 22 (ABI 127) to 26 (ABI 147); the persisted
   // better-sqlite3 then failed with ERR_DLOPEN_FAILED on every sync.
   const sb = sandbox();
-  const prefix = installedOb(sb, "127");
+  installedOb(sb, { abi: "127" });
   const trace = run(sb);
-  assert.match(trace, /gosu 99:100 env HOME=\S+ npm install -g obsidian-headless/);
-  assert.ok(!existsSync(join(prefix, "lib", "node_modules", "obsidian-headless")));
-  assert.ok(!existsSync(join(prefix, "bin", "ob")));
+  assert.match(trace, /gosu 99:100 env HOME=\S+ npm ci --prefix \S+\/config\/ob-client /);
 });
 
-test("reinstalls an ob install that predates the ABI record", () => {
+test("reinstalls ob when no successful install was recorded", () => {
   const sb = sandbox();
-  installedOb(sb, null);
+  installedOb(sb, { abi: null });
   const trace = run(sb);
-  assert.match(trace, /npm install -g obsidian-headless/);
+  assert.match(trace, /npm ci --prefix/);
 });
 
-test("records the Node ABI after a successful install", async () => {
-  // Non-root, so the record is written directly instead of through the gosu stub.
+test("removes the unpinned global install of <= 0.6.8", () => {
+  const sb = sandbox();
+  const legacy = join(sb.root, "config", "npm-global");
+  mkdirSync(join(legacy, "lib", "node_modules", "obsidian-headless"), { recursive: true });
+  mkdirSync(join(legacy, "bin"), { recursive: true });
+  writeFileSync(join(legacy, "bin", "ob"), "#!/bin/sh\n");
+  writeFileSync(join(legacy, ".node-abi"), "147\n");
+  const trace = run(sb);
+  assert.ok(!existsSync(legacy));
+  assert.match(trace, /npm ci --prefix/);
+});
+
+test("copies the manifest and records the Node ABI after a successful install", async () => {
+  // Non-root, so mkdir, cp and the record run directly instead of through the gosu stub.
   const sb = sandbox({ uid: "1000" });
-  run(sb);
-  const abiFile = join(sb.root, "config", "npm-global", ".node-abi");
-  for (let i = 0; i < 50 && !existsSync(abiFile); i++) await new Promise((r) => setTimeout(r, 20));
-  assert.equal(readFileSync(abiFile, "utf8"), "147\n");
+  const trace = run(sb);
+  assert.match(trace, /^env HOME=\S+ npm ci --prefix \S+\/config\/ob-client /m);
+  const dir = join(sb.root, "config", "ob-client");
+  const record = join(dir, ".installed-abi");
+  for (let i = 0; i < 50 && !existsSync(record); i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(readFileSync(record, "utf8"), "147\n");
+  for (const file of ["package.json", "package-lock.json"]) {
+    assert.equal(readFileSync(join(dir, file), "utf8"), readFileSync(join(OB_CLIENT_SRC, file), "utf8"));
+  }
 });

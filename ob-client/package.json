@@ -1,0 +1,9 @@
+{
+  "name": "obsidian-sync-station-ob-client",
+  "private": true,
+  "description": "Pins Obsidian's headless client (ob). Installed at container start into the config volume, never bundled into the image.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "obsidian-headless": "0.0.14"
+  }
+}
