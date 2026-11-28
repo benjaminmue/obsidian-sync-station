@@ -5,6 +5,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- **The `ob` client is pinned (obsidian-headless 0.0.14).** Until now every fresh container and
+  every reinstall after a Node.js upgrade pulled whatever `latest` was, without a lockfile. The
+  version now lives in `ob-client/package.json` with its lockfile; the image carries only these two
+  files and the entrypoint installs them with `npm ci` into `/config/ob-client`, integrity-checked.
+  A different pinned version or Node.js ABI triggers a reinstall on start; the login in
+  `/config/ob-home` stays. Dependabot watches `ob-client/`, and the security workflow audits it.
+  The first start after the update installs the client once more and removes the old
+  `/config/npm-global`.
+- **Values are passed to `ob` as `--option=value`.** A password, vault name or device name that
+  starts with `-` can no longer be mistaken for an option, independent of the CLI's parser.
+
 ## [0.6.8] - 2026-11-27
 
 ### Changed

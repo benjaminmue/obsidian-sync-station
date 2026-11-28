@@ -23,6 +23,9 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY src ./src
 COPY public ./public
+# Manifest and lockfile that pin the `ob` client. Metadata only: the entrypoint
+# installs the client from npm into the config volume at start.
+COPY ob-client/package.json ob-client/package-lock.json ./ob-client/
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 

@@ -229,6 +229,13 @@ bundle it. The container installs it from the official npm registry on first
 start, into the `/config` volume. Only this project's own MIT-licensed code is
 distributed. See [NOTICE.md](NOTICE.md).
 
+The client version is pinned in [`ob-client/package.json`](ob-client/package.json)
+with its lockfile; the image carries only these two files. The entrypoint runs
+`npm ci` against them, so every container gets the same, integrity-checked tree.
+When an image update changes the pinned version (or the Node.js ABI), the next
+start reinstalls the client; the login in `/config/ob-home` is kept. Dependabot
+proposes new client versions like any other dependency.
+
 ## License
 
 MIT (this project's code only). See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).

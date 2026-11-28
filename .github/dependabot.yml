@@ -19,6 +19,18 @@ updates:
       major:
         update-types: [major]
 
+  # The pinned `ob` client (obsidian-headless), installed at container start
+  # from this manifest. Kept apart from the app's own dependencies above.
+  - package-ecosystem: npm
+    directory: /ob-client
+    target-branch: beta
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Zurich
+    open-pull-requests-limit: 5
+
   - package-ecosystem: docker
     directory: /
     target-branch: beta
