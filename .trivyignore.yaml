@@ -1,4 +1,106 @@
 # Exceptions for the image scan in .github/workflows/security.yml.
 # Every entry needs a reason and an expiry; when it expires the job turns red
 # again and the entry has to be re-checked, not just extended.
-vulnerabilities: []
+vulnerabilities:
+  - id: CVE-2026-140234
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140235
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140236
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140238
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140239
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140240
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140241
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140242
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140244
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140245
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140246
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140247
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140248
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140249
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140250
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140251
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
+  - id: CVE-2026-140252
+    purls:
+      - pkg:npm/tar@7.5.22
+    statement: >-
+      node-tar 7.5.22 bundled with the global npm (11.21.3). Fixed only in tar 8.0.0; no npm release (up to 12.2.3) bundles tar 8 yet. npm runs in the container only to install the ob client from a lockfile with integrity hashes, so a crafted tarball would have to come from the registry itself. Re-check on expiry: bump npm once it bundles tar >= 8.0.0.
+    expired_at: 2026-12-16
