@@ -119,7 +119,7 @@ export async function buildApp({ onRoute, trustProxy = TRUSTED_PROXIES } = {}) {
       syncNextRunAt: ob.syncNextRunAt(),
       syncMode: settings.sync.mode,
       // The interval the scheduler really uses, so the dashboard never offers a value the API rejects.
-      syncIntervalMinutes: ob.intervalMinutes(settings.sync.intervalMinutes),
+      syncIntervalMinutes: ob.activeIntervalMinutes() ?? ob.intervalMinutes(settings.sync.intervalMinutes),
     };
   });
 
