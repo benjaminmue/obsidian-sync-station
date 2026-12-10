@@ -136,6 +136,7 @@ let graceTimer = null;
 let intervalTimer = null; // interval-mode scheduler
 let oneShot = null; // the interval-mode `ob sync` child while one is in progress
 let nextRunAt = 0; // epoch ms of the next scheduled interval run (0 = none)
+let activeMinutes = 0; // interval of the running scheduler (0 = none)
 let wantRunning = false;
 let startedAt = 0;
 let quickFailures = 0;
@@ -304,9 +305,32 @@ async function runOnce() {
   }
 }
 
+// Interval in minutes, kept to what the settings API accepts (1-1440). A
+// settings.json edited by hand or written by an older version is not checked
+// there, and setInterval treats a delay above 2^31-1 ms (about 24.8 days) as
+// 1 ms, which would start a one-shot sync back to back.
+// intervalMinutes(value): a missing, zero or non-numeric value gives the
+// default of 5 minutes, as before; anything else is rounded to whole minutes
+// and clamped to 1-1440, so 0.4 still means 1 minute and not the default.
+export const MAX_INTERVAL_MINUTES = 1440;
+export function intervalMinutes(value) {
+  // Only numbers and numeric strings: Number() on a hand-written object such as
+  // {"toString": null} throws, and /api/state calls this on every request.
+  const n = typeof value === "number" || typeof value === "string" ? Number(value) : NaN;
+  if (!Number.isFinite(n) || n === 0) return 5;
+  return Math.min(MAX_INTERVAL_MINUTES, Math.max(1, Math.round(n)));
+}
+
+// Interval of the running scheduler, or null when none runs: settings.json may
+// have been edited by hand since it started.
+export function activeIntervalMinutes() {
+  return intervalTimer ? activeMinutes : null;
+}
+
 function startInterval() {
-  const minutes = Math.max(1, Number(loadSettings().sync?.intervalMinutes) || 5);
+  const minutes = intervalMinutes(loadSettings().sync?.intervalMinutes);
   const ms = minutes * 60000;
+  activeMinutes = minutes;
   pushLog(`[station] interval sync every ${minutes} min`);
   runOnce(); // run immediately, then on the interval
   nextRunAt = Date.now() + ms;
@@ -411,6 +435,7 @@ export async function stopSync() {
     intervalTimer = null;
   }
   nextRunAt = 0;
+  activeMinutes = 0;
   // Resolve only once both the continuous child and an in-flight interval
   // one-shot have actually exited. A caller that restarts (a mode change)
   // must not race a still-alive process, and a restore into the vault must

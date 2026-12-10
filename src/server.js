@@ -118,7 +118,8 @@ export async function buildApp({ onRoute, trustProxy = TRUSTED_PROXIES } = {}) {
       syncBusy: ob.syncBusy(),
       syncNextRunAt: ob.syncNextRunAt(),
       syncMode: settings.sync.mode,
-      syncIntervalMinutes: settings.sync.intervalMinutes,
+      // The interval the scheduler really uses, so the dashboard never offers a value the API rejects.
+      syncIntervalMinutes: ob.activeIntervalMinutes() ?? ob.intervalMinutes(settings.sync.intervalMinutes),
     };
   });
 
@@ -252,11 +253,11 @@ export async function buildApp({ onRoute, trustProxy = TRUSTED_PROXIES } = {}) {
       if (sync.mode === "continuous" || sync.mode === "interval") sc.mode = sync.mode;
       if (sync.intervalMinutes !== undefined) {
         const m = Number(sync.intervalMinutes);
-        if (!Number.isInteger(m) || m < 1 || m > 1440) return { ok: false, error: "invalid-interval" };
+        if (!Number.isInteger(m) || m < 1 || m > ob.MAX_INTERVAL_MINUTES) return { ok: false, error: "invalid-interval" };
         sc.intervalMinutes = m;
       }
       patch.sync = sc;
-      syncChanged = (sc.mode && sc.mode !== cur.mode) || (sc.intervalMinutes && sc.intervalMinutes !== cur.intervalMinutes);
+      syncChanged = (sc.mode && sc.mode !== cur.mode) || (sc.intervalMinutes && sc.intervalMinutes !== (ob.activeIntervalMinutes() ?? cur.intervalMinutes));
     }
     // Capture BEFORE saving: only re-apply if sync was actually running, so we
     // never turn sync back on when the user intentionally stopped it.

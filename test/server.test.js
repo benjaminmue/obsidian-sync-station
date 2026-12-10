@@ -104,6 +104,17 @@ test("anonymous /api/state carries only what setup and sign-in need", async () =
   for (const key of ["vaultLinked", "deviceName", "encryption", "syncMode"]) assert.ok(key in authed, key);
 });
 
+test("/api/state reports the interval the scheduler uses, not a hand-edited one", async () => {
+  const before = config.loadSettings().sync;
+  config.saveSettings({ sync: { ...before, intervalMinutes: 50000 } });
+  try {
+    const st = (await app.inject({ method: "GET", url: "/api/state", cookies: await signedIn() })).json();
+    assert.equal(st.syncIntervalMinutes, 1440, "the dashboard must show a value the settings API accepts");
+  } finally {
+    config.saveSettings({ sync: before });
+  }
+});
+
 test("a malformed sign-in password is a failed attempt, never a crash", async () => {
   // A fresh app has a fresh limiter.
   const fresh = await buildApp();
