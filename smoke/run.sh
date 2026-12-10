@@ -31,6 +31,9 @@ OBSERVE=$(jq -er .observe_seconds "$CFG")
 BETA=$(jq -er .beta_image "$CFG")
 EXEC_USER=$(jq -er .exec_user "$CFG")
 READY_CMD=$(jq -er .ready_cmd "$CFG")
+# the published :beta may still have the previous client layout; a change of
+# ready_cmd that the old image cannot pass sets beta_ready_cmd for it
+BETA_READY_CMD=$(jq -r --arg d "$READY_CMD" '.beta_ready_cmd // $d' "$CFG")
 BAD=$(jq -er '.log_fail | join("|")' "$CFG")
 MOUNTS=$(jq -er '.volumes | to_entries[] | "\(.key)\t\(.value)"' "$CFG")
 WORK=$(mktemp -d)
@@ -71,18 +74,18 @@ probe() {
 }
 
 client_ok() {
-  docker exec -u "$EXEC_USER" "$NAME" sh -c "$READY_CMD" >/dev/null 2>&1
+  docker exec -u "$EXEC_USER" "$NAME" sh -c "${1:-$READY_CMD}" >/dev/null 2>&1
 }
 
 # Starts an image and waits until the probe answers and the client works.
 start() {
-  local image=$1 label=$2 i
+  local image=$1 label=$2 check=${3:-$READY_CMD} i
   docker run -d --name "$NAME" -p "127.0.0.1:$PORT:$PORT" "${VOLS[@]}" "$image" >/dev/null
   for ((i = 0; i < START; i++)); do
     if [ "$(docker inspect -f '{{.State.Running}}' "$NAME")" != true ]; then
       fail "$label: container stopped during start"
     fi
-    if probe && client_ok; then
+    if probe && client_ok "$check"; then
       echo "$label: ready after ${i}s"
       return 0
     fi
@@ -125,7 +128,7 @@ stop
 echo "== 2. upgrade path: $BETA, then $IMAGE on the same volumes"
 prepare
 docker pull -q "$BETA" >/dev/null
-start "$BETA" beta
+start "$BETA" beta "$BETA_READY_CMD"
 stop
 start "$IMAGE" upgrade
 observe upgrade
