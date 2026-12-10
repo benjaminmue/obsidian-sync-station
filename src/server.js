@@ -252,7 +252,7 @@ export async function buildApp({ onRoute, trustProxy = TRUSTED_PROXIES } = {}) {
       if (sync.mode === "continuous" || sync.mode === "interval") sc.mode = sync.mode;
       if (sync.intervalMinutes !== undefined) {
         const m = Number(sync.intervalMinutes);
-        if (!Number.isInteger(m) || m < 1 || m > 1440) return { ok: false, error: "invalid-interval" };
+        if (!Number.isInteger(m) || m < 1 || m > ob.MAX_INTERVAL_MINUTES) return { ok: false, error: "invalid-interval" };
         sc.intervalMinutes = m;
       }
       patch.sync = sc;
