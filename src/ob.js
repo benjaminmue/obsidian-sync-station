@@ -313,7 +313,9 @@ async function runOnce() {
 // and clamped to 1-1440, so 0.4 still means 1 minute and not the default.
 export const MAX_INTERVAL_MINUTES = 1440;
 export function intervalMinutes(value) {
-  const n = Number(value);
+  // Only numbers and numeric strings: Number() on a hand-written object such as
+  // {"toString": null} throws, and /api/state calls this on every request.
+  const n = typeof value === "number" || typeof value === "string" ? Number(value) : NaN;
   if (!Number.isFinite(n) || n === 0) return 5;
   return Math.min(MAX_INTERVAL_MINUTES, Math.max(1, Math.round(n)));
 }

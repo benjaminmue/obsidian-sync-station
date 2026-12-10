@@ -55,4 +55,6 @@ test("intervalMinutes keeps the timer within the API range", () => {
   assert.equal(ob.intervalMinutes(2.6), 3);
   assert.equal(ob.intervalMinutes(0.4), 1, "a value below one minute keeps the old floor of 1, not the default");
   for (const v of [undefined, null, "", "abc", 0, NaN, Infinity]) assert.equal(ob.intervalMinutes(v), 5, String(v));
+  for (const v of [{ toString: null }, { valueOf: () => 30 }, [30], true]) assert.equal(ob.intervalMinutes(v), 5, "no Number() on non-numbers");
+  assert.equal(ob.intervalMinutes("30"), 30);
 });
