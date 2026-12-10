@@ -308,11 +308,14 @@ async function runOnce() {
 // settings.json edited by hand or written by an older version is not checked
 // there, and setInterval treats a delay above 2^31-1 ms (about 24.8 days) as
 // 1 ms, which would start a one-shot sync back to back.
+// intervalMinutes(value): a missing, zero or non-numeric value gives the
+// default of 5 minutes, as before; anything else is rounded to whole minutes
+// and clamped to 1-1440, so 0.4 still means 1 minute and not the default.
 export const MAX_INTERVAL_MINUTES = 1440;
 export function intervalMinutes(value) {
-  const n = Math.round(Number(value));
+  const n = Number(value);
   if (!Number.isFinite(n) || n === 0) return 5;
-  return Math.min(MAX_INTERVAL_MINUTES, Math.max(1, n));
+  return Math.min(MAX_INTERVAL_MINUTES, Math.max(1, Math.round(n)));
 }
 
 function startInterval() {
