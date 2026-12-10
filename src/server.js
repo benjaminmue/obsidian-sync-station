@@ -257,7 +257,7 @@ export async function buildApp({ onRoute, trustProxy = TRUSTED_PROXIES } = {}) {
         sc.intervalMinutes = m;
       }
       patch.sync = sc;
-      syncChanged = (sc.mode && sc.mode !== cur.mode) || (sc.intervalMinutes && sc.intervalMinutes !== cur.intervalMinutes);
+      syncChanged = (sc.mode && sc.mode !== cur.mode) || (sc.intervalMinutes && sc.intervalMinutes !== (ob.activeIntervalMinutes() ?? cur.intervalMinutes));
     }
     // Capture BEFORE saving: only re-apply if sync was actually running, so we
     // never turn sync back on when the user intentionally stopped it.
