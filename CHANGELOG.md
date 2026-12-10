@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+- **Smoke test before every merge into beta** (job `Smoke` in the security workflow, `smoke/run.sh`,
+  settings in `smoke.json`): the image is built and started twice, fresh and over the volumes the
+  published `:beta` image left behind, with the health probe and a log free of errors. The Hermes
+  release bot merges dependency updates and small fixes into beta on its own only after this job
+  passed, on the pull request and on the last beta build.
+
 ### Changed
 - **restic options are passed as `--name=value`** (`--host`, `--tag`, `--target`, `--keep-last`), and the vault path follows `--`. A value with a leading `-`, such as a device name, can no longer be read as a separate option.
 - **The `ob` client is pinned (obsidian-headless 0.0.14).** Until now every fresh container and

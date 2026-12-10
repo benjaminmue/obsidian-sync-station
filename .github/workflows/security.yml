@@ -144,3 +144,24 @@ jobs:
         run: |
           trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
             --ignorefile .trivyignore.yaml --exit-code 1 oss-scan:${{ github.sha }}
+
+  smoke:
+    name: Smoke
+    # Builds the image and starts it twice with smoke/run.sh: fresh, and over the
+    # volumes the published :beta image left behind (settings in smoke.json). The
+    # Hermes release bot merges into beta on its own only when this job passed,
+    # on the pull request and on the last beta build. Not on the weekly schedule:
+    # nothing new to start there.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build --pull -t oss-smoke:${{ github.sha }} .
+
+      - name: Fresh start and upgrade from :beta
+        run: smoke/run.sh oss-smoke:${{ github.sha }}
