@@ -1,0 +1,18 @@
+{
+  "port": 8080,
+  "health": "/api/health",
+  "start_seconds": 180,
+  "observe_seconds": 60,
+  "beta_image": "ghcr.io/benjaminmue/obsidian-sync-station:beta",
+  "pending_log": "installing",
+  "ready_log": "obsidian-headless installed",
+  "volumes": { "/config": "config", "/vault": "vault" },
+  "fixtures": { "vault": "smoke/fixtures/vault" },
+  "log_fail": [
+    "\"level\":\"(error|fatal)\"",
+    "^(Uncaught )?(Error|TypeError|RangeError|SyntaxError|ReferenceError)\\b",
+    "ERR_DLOPEN_FAILED",
+    "EACCES",
+    "Traceback"
+  ]
+}
