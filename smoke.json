@@ -4,13 +4,19 @@
   "start_seconds": 180,
   "observe_seconds": 60,
   "beta_image": "ghcr.io/benjaminmue/obsidian-sync-station:beta",
-  "pending_log": "installing",
-  "ready_log": "obsidian-headless installed",
-  "volumes": { "/config": "config", "/vault": "vault" },
-  "fixtures": { "vault": "smoke/fixtures/vault" },
+  "exec_user": "99:100",
+  "ready_cmd": "test \"$(cat /config/ob-client/.installed-abi)\" = \"$(node -p process.versions.modules)\" && HOME=/config/ob-home /config/ob-client/node_modules/.bin/ob --version && cd /config/ob-client && node -e \"new (require('better-sqlite3'))(':memory:').prepare('select 1').get()\"",
+  "volumes": {
+    "/config": "config",
+    "/vault": "vault"
+  },
+  "fixtures": {
+    "vault": "smoke/fixtures/vault"
+  },
   "log_fail": [
-    "\"level\":\"(error|fatal)\"",
-    "^(Uncaught )?(Error|TypeError|RangeError|SyntaxError|ReferenceError)\\b",
+    "\"level\" *: *\"(error|fatal)\"",
+    "^(uncaught )?(error|typeerror|rangeerror|syntaxerror|referenceerror)\\b",
+    "^ +at .+:[0-9]+:[0-9]+\\)?$",
     "ERR_DLOPEN_FAILED",
     "EACCES",
     "Traceback"

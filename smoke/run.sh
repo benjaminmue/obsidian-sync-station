@@ -4,13 +4,17 @@
 # The Hermes release bot merges dependency updates and small fixes into beta on
 # its own only when this job passed, on the pull request and on the last beta
 # build. Two runs, settings in smoke.json:
-#   1. fresh: empty volumes plus the fixtures, start, health probe, then the log
-#      is watched for observe_seconds; the container must still run.
-#   2. upgrade: the published :beta image starts on fresh volumes and is
-#      stopped once ready, then the new image starts on the same volumes (an
-#      install that outlives the image broke 0.6.5 on the Tower, a fresh start
-#      did not show it).
-# A failure prints the container log. No secrets are used or needed.
+#   1. fresh: empty volumes plus the fixtures; ready when the health probe
+#      answers and ready_cmd succeeds inside the container (it runs the sync
+#      client itself, so a broken client fails here, not only a broken web
+#      server); then observe_seconds later the container must still run, the
+#      probe and ready_cmd must pass again and the log must be free of errors.
+#   2. upgrade: the published :beta image starts on fresh volumes until ready
+#      and is stopped, then the new image starts on the same volumes and goes
+#      through the same checks (an install that outlived the image broke 0.6.5
+#      on the Tower, a fresh start did not show it).
+# Not covered: a signed-in sync against the real service; that is what the week
+# on the Tower before main is for.
 #
 # This file, smoke.json and smoke/fixtures/ are protected paths for the release
 # bot: a pull request that changes them is never merged automatically.
@@ -25,9 +29,10 @@ HEALTH=$(jq -er .health "$CFG")
 START=$(jq -er .start_seconds "$CFG")
 OBSERVE=$(jq -er .observe_seconds "$CFG")
 BETA=$(jq -er .beta_image "$CFG")
-PENDING=$(jq -r '.pending_log // empty' "$CFG")
-READY=$(jq -r '.ready_log // empty' "$CFG")
+EXEC_USER=$(jq -er .exec_user "$CFG")
+READY_CMD=$(jq -er .ready_cmd "$CFG")
 BAD=$(jq -er '.log_fail | join("|")' "$CFG")
+MOUNTS=$(jq -er '.volumes | to_entries[] | "\(.key)\t\(.value)"' "$CFG")
 WORK=$(mktemp -d)
 NAME=smoke-$$
 VOLS=()
@@ -37,7 +42,7 @@ remove_dir() {
   rm -rf "$1" 2>/dev/null || sudo rm -rf "$1"
 }
 cleanup() {
-  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  docker rm -f -v "$NAME" >/dev/null 2>&1 || true
   remove_dir "$WORK"
 }
 trap cleanup EXIT
@@ -52,7 +57,7 @@ prepare() {
     fixture=$(jq -r --arg d "$dir" '.fixtures[$d] // empty' "$CFG")
     if [ -n "$fixture" ]; then cp -a "$fixture/." "$WORK/vol/$dir/"; fi
     VOLS+=(-v "$WORK/vol/$dir:$mount")
-  done < <(jq -r '.volumes | to_entries[] | "\(.key)\t\(.value)"' "$CFG")
+  done <<<"$MOUNTS"
 }
 
 fail() {
@@ -61,17 +66,15 @@ fail() {
   exit 1
 }
 
-# Ready: the health probe answers, and a background task the log announced
-# (pending_log) has finished (ready_log). Without pending_log nothing is awaited.
-ready() {
-  curl -fsS "http://127.0.0.1:$PORT$HEALTH" >/dev/null 2>&1 || return 1
-  [ -n "$PENDING" ] || return 0
-  local logs
-  logs=$(docker logs "$NAME" 2>&1)
-  ! grep -qF "$PENDING" <<<"$logs" || grep -qF "$READY" <<<"$logs"
+probe() {
+  curl -fsS "http://127.0.0.1:$PORT$HEALTH" >/dev/null 2>&1
 }
 
-# Starts an image and waits until it is ready.
+client_ok() {
+  docker exec -u "$EXEC_USER" "$NAME" sh -c "$READY_CMD" >/dev/null 2>&1
+}
+
+# Starts an image and waits until the probe answers and the client works.
 start() {
   local image=$1 label=$2 i
   docker run -d --name "$NAME" -p "127.0.0.1:$PORT:$PORT" "${VOLS[@]}" "$image" >/dev/null
@@ -79,36 +82,38 @@ start() {
     if [ "$(docker inspect -f '{{.State.Running}}' "$NAME")" != true ]; then
       fail "$label: container stopped during start"
     fi
-    if ready; then
+    if probe && client_ok; then
       echo "$label: ready after ${i}s"
       return 0
     fi
     sleep 1
   done
-  local wait="health $HEALTH"
-  if [ -n "$PENDING" ]; then wait="$wait, log line \"$READY\" after \"$PENDING\""; fi
-  fail "$label: not ready within ${START}s ($wait)"
+  fail "$label: not ready within ${START}s (health $HEALTH, ready_cmd)"
 }
 
-# Watches the running container, then checks state, probe and log.
+# Watches the running container, then checks state, probe, client and log.
 observe() {
-  local label=$1 logs hits
+  local label=$1 logs hits rc=0
   sleep "$OBSERVE"
   if [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$NAME")" != "true 0" ]; then
     fail "$label: container not running after ${OBSERVE}s"
   fi
-  curl -fsS "http://127.0.0.1:$PORT$HEALTH" >/dev/null || fail "$label: health probe failed after ${OBSERVE}s"
-  logs=$(docker logs "$NAME" 2>&1)
-  hits=$(grep -E "$BAD" <<<"$logs" | head -5 || true)
-  if [ -n "$hits" ]; then
-    fail "$label: log shows errors: $hits"
+  probe || fail "$label: health probe failed after ${OBSERVE}s"
+  client_ok || fail "$label: ready_cmd failed after ${OBSERVE}s"
+  logs=$(docker logs "$NAME" 2>&1) || fail "$label: cannot read the container log"
+  hits=$(grep -Ei -- "$BAD" <<<"$logs") || rc=$?
+  if [ "$rc" -gt 1 ]; then
+    fail "$label: log_fail is not a valid pattern"
   fi
-  echo "$label: running, healthy, log clean"
+  if [ -n "$hits" ]; then
+    fail "$label: log shows errors: $(head -5 <<<"$hits")"
+  fi
+  echo "$label: running, healthy, client works, log clean"
 }
 
 stop() {
   docker stop -t 30 "$NAME" >/dev/null
-  docker rm "$NAME" >/dev/null
+  docker rm -v "$NAME" >/dev/null
 }
 
 echo "== 1. fresh start of $IMAGE"
