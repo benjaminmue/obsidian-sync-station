@@ -25,6 +25,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - **Values are passed to `ob` as `--option=value`.** A password, vault name or device name that
   starts with `-` can no longer be mistaken for an option, independent of the CLI's parser.
 
+### Fixed
+- **Interval sync no longer runs back to back after a hand-edited interval.** An `intervalMinutes`
+  above 1440 in `settings.json` (the web UI never stores one) gave a timer delay over 2^31-1 ms,
+  which Node.js runs every millisecond. The interval is now kept to 1-1440 minutes on start, the
+  range the settings API accepts.
+
 ### Security
 - **Security headers on every response:** Content-Security-Policy (`'self'` only,
   `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,

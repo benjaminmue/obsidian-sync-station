@@ -46,3 +46,12 @@ test("interval mode runs a one-shot sync immediately, then is stoppable", async 
   ob.stopSync();
   assert.ok(await waitFor(() => ob.syncRunning() === false), "sync should stop");
 });
+
+test("intervalMinutes keeps the timer within the API range", () => {
+  assert.equal(ob.intervalMinutes(30), 30);
+  assert.equal(ob.intervalMinutes(50000), ob.MAX_INTERVAL_MINUTES, "above 2^31-1 ms setInterval would fire every 1 ms");
+  assert.ok(ob.intervalMinutes(1e9) * 60000 <= 2 ** 31 - 1);
+  assert.equal(ob.intervalMinutes(-3), 1);
+  assert.equal(ob.intervalMinutes(2.6), 3);
+  for (const v of [undefined, null, "", "abc", 0, NaN, Infinity]) assert.equal(ob.intervalMinutes(v), 5, String(v));
+});

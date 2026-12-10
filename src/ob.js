@@ -304,8 +304,19 @@ async function runOnce() {
   }
 }
 
+// Interval in minutes, kept to what the settings API accepts (1-1440). A
+// settings.json edited by hand or written by an older version is not checked
+// there, and setInterval treats a delay above 2^31-1 ms (about 24.8 days) as
+// 1 ms, which would start a one-shot sync back to back.
+export const MAX_INTERVAL_MINUTES = 1440;
+export function intervalMinutes(value) {
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n) || n === 0) return 5;
+  return Math.min(MAX_INTERVAL_MINUTES, Math.max(1, n));
+}
+
 function startInterval() {
-  const minutes = Math.max(1, Number(loadSettings().sync?.intervalMinutes) || 5);
+  const minutes = intervalMinutes(loadSettings().sync?.intervalMinutes);
   const ms = minutes * 60000;
   pushLog(`[station] interval sync every ${minutes} min`);
   runOnce(); // run immediately, then on the interval
