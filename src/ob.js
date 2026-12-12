@@ -136,6 +136,7 @@ let graceTimer = null;
 let intervalTimer = null; // interval-mode scheduler
 let oneShot = null; // the interval-mode `ob sync` child while one is in progress
 let nextRunAt = 0; // epoch ms of the next scheduled interval run (0 = none)
+let activeMinutes = 0; // interval of the running scheduler (0 = none)
 let wantRunning = false;
 let startedAt = 0;
 let quickFailures = 0;
@@ -304,9 +305,39 @@ async function runOnce() {
   }
 }
 
+// setInterval treats a delay above 2^31-1 ms (about 24.8 days) as 1 ms, so an
+// oversized interval in a hand-edited settings.json (read once at start; the
+// settings API never stores one) would start one-shot syncs back to back.
+export const MAX_INTERVAL_MINUTES = 1440;
+/**
+ * Interval sync period in whole minutes, as the scheduler uses it.
+ * @param {unknown} value stored `sync.intervalMinutes`; only numbers and numeric
+ *   strings count (Number() on a hand-written object such as {"toString": null}
+ *   throws, and /api/state calls this on every request)
+ * @returns {number} 5 for a missing, zero, non-numeric or non-finite value;
+ *   otherwise rounded and clamped to 1-MAX_INTERVAL_MINUTES, so 0.4 gives 1
+ */
+export function intervalMinutes(value) {
+  const n = typeof value === "number" || typeof value === "string" ? Number(value) : NaN;
+  if (!Number.isFinite(n) || n === 0) return 5;
+  return Math.min(MAX_INTERVAL_MINUTES, Math.max(1, Math.round(n)));
+}
+
+/**
+ * Interval of the running interval scheduler. It differs from the saved value
+ * when that value was normalized at start (50000 runs as 1440) or changed by a
+ * saveSettings() that did not re-arm the timer (settings are cached in the
+ * process); the settings route compares against it.
+ * @returns {number|null} minutes the armed timer uses, or null when none runs
+ */
+export function activeIntervalMinutes() {
+  return intervalTimer ? activeMinutes : null;
+}
+
 function startInterval() {
-  const minutes = Math.max(1, Number(loadSettings().sync?.intervalMinutes) || 5);
+  const minutes = intervalMinutes(loadSettings().sync?.intervalMinutes);
   const ms = minutes * 60000;
+  activeMinutes = minutes;
   pushLog(`[station] interval sync every ${minutes} min`);
   runOnce(); // run immediately, then on the interval
   nextRunAt = Date.now() + ms;
@@ -411,6 +442,7 @@ export async function stopSync() {
     intervalTimer = null;
   }
   nextRunAt = 0;
+  activeMinutes = 0;
   // Resolve only once both the continuous child and an in-flight interval
   // one-shot have actually exited. A caller that restarts (a mode change)
   // must not race a still-alive process, and a restore into the vault must
