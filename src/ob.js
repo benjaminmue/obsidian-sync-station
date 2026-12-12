@@ -305,24 +305,31 @@ async function runOnce() {
   }
 }
 
-// Interval in minutes, kept to what the settings API accepts (1-1440). A
-// settings.json edited by hand or written by an older version is not checked
-// there, and setInterval treats a delay above 2^31-1 ms (about 24.8 days) as
-// 1 ms, which would start a one-shot sync back to back.
-// intervalMinutes(value): a missing, zero or non-numeric value gives the
-// default of 5 minutes, as before; anything else is rounded to whole minutes
-// and clamped to 1-1440, so 0.4 still means 1 minute and not the default.
+// setInterval treats a delay above 2^31-1 ms (about 24.8 days) as 1 ms, so an
+// oversized interval in a hand-edited settings.json (read once at start; the
+// settings API never stores one) would start one-shot syncs back to back.
 export const MAX_INTERVAL_MINUTES = 1440;
+/**
+ * Interval sync period in whole minutes, as the scheduler uses it.
+ * @param {unknown} value stored `sync.intervalMinutes`; only numbers and numeric
+ *   strings count (Number() on a hand-written object such as {"toString": null}
+ *   throws, and /api/state calls this on every request)
+ * @returns {number} 5 for a missing, zero, non-numeric or non-finite value;
+ *   otherwise rounded and clamped to 1-MAX_INTERVAL_MINUTES, so 0.4 gives 1
+ */
 export function intervalMinutes(value) {
-  // Only numbers and numeric strings: Number() on a hand-written object such as
-  // {"toString": null} throws, and /api/state calls this on every request.
   const n = typeof value === "number" || typeof value === "string" ? Number(value) : NaN;
   if (!Number.isFinite(n) || n === 0) return 5;
   return Math.min(MAX_INTERVAL_MINUTES, Math.max(1, Math.round(n)));
 }
 
-// Interval of the running scheduler, or null when none runs: settings.json may
-// have been edited by hand since it started.
+/**
+ * Interval of the running interval scheduler. It differs from the saved value
+ * when that value was normalized at start (50000 runs as 1440) or changed by a
+ * saveSettings() that did not re-arm the timer (settings are cached in the
+ * process); the settings route compares against it.
+ * @returns {number|null} minutes the armed timer uses, or null when none runs
+ */
 export function activeIntervalMinutes() {
   return intervalTimer ? activeMinutes : null;
 }

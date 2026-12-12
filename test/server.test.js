@@ -104,7 +104,7 @@ test("anonymous /api/state carries only what setup and sign-in need", async () =
   for (const key of ["vaultLinked", "deviceName", "encryption", "syncMode"]) assert.ok(key in authed, key);
 });
 
-test("/api/state reports the interval the scheduler uses, not a hand-edited one", async () => {
+test("/api/state reports the saved interval clamped to the API range while no scheduler runs", async () => {
   const before = config.loadSettings().sync;
   config.saveSettings({ sync: { ...before, intervalMinutes: 50000 } });
   try {

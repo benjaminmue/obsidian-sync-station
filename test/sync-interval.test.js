@@ -29,6 +29,7 @@ config.ensureDirs();
 config.saveSettings({ vaultLinked: true, sync: { mode: "interval", intervalMinutes: 1 } });
 
 const ob = await import("../src/ob.js");
+const { buildApp } = await import("../src/server.js");
 
 after(() => {
   ob.stopSync();
@@ -61,6 +62,26 @@ test("a hand-edited oversized interval starts the scheduler at 1440 minutes", as
     config.saveSettings({ sync: { mode: "interval", intervalMinutes: 1 } });
   }
   assert.equal(ob.activeIntervalMinutes(), null);
+});
+
+test("saving the interval re-arms a timer that runs on an older value", async () => {
+  const app = await buildApp();
+  try {
+    const setup = await app.inject({ method: "POST", url: "/api/setup-password", payload: { password: "interval-test-pw" } });
+    const cookies = { oss_session: setup.cookies.find((c) => c.name === "oss_session").value };
+    config.saveSettings({ sync: { mode: "interval", intervalMinutes: 3 } });
+    ob.startSync();
+    // An in-process settings change that did not re-arm the timer.
+    config.saveSettings({ sync: { mode: "interval", intervalMinutes: 7 } });
+    assert.equal(ob.activeIntervalMinutes(), 3);
+    const res = await app.inject({ method: "POST", url: "/api/settings", cookies, payload: { sync: { mode: "interval", intervalMinutes: 7 } } });
+    assert.equal(res.json().ok, true);
+    assert.equal(ob.activeIntervalMinutes(), 7, "the save restarts the scheduler with the saved value");
+  } finally {
+    await ob.stopSync();
+    await app.close();
+    config.saveSettings({ sync: { mode: "interval", intervalMinutes: 1 } });
+  }
 });
 
 test("intervalMinutes keeps the timer within the API range", () => {
