@@ -82,6 +82,25 @@ export async function isInstalled() {
   return ok;
 }
 
+// On the first start after an upgrade, or after a Node.js ABI change, the
+// entrypoint installs the pinned client in the background while the server is
+// already up. Polls until it is there; false when the install did not finish
+// in time (failed install, see /tmp/ob-install.log).
+const INSTALL_POLL_MS = NOT_INSTALLED_TTL_MS;
+const INSTALL_WAIT_MS = 30 * 60_000;
+
+export async function waitUntilInstalled({
+  pollMs = INSTALL_POLL_MS,
+  timeoutMs = INSTALL_WAIT_MS,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+} = {}) {
+  for (let waited = 0; waited < timeoutMs; waited += pollMs) {
+    if (await isInstalled()) return true;
+    await sleep(pollMs);
+  }
+  return isInstalled();
+}
+
 export function login({ email, password, mfa }) {
   const args = ["login", flag("email", email), flag("password", password)];
   if (mfa) args.push(flag("mfa", mfa));
