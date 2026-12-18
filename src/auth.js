@@ -54,9 +54,9 @@ export function createSession(request, reply) {
     httpOnly: true,
     sameSite: "lax",
     signed: true,
-    // Only over HTTPS (directly or behind a proxy that sets X-Forwarded-Proto,
-    // honoured because trustProxy is on). Plain-HTTP LAN access is the default
-    // setup, and a Secure cookie would never come back there.
+    // Only over HTTPS (directly or behind a proxy listed in TRUSTED_PROXIES that
+    // sets X-Forwarded-Proto). Plain-HTTP LAN access is the default setup, and a
+    // Secure cookie would never come back there.
     secure: request.protocol === "https",
     maxAge: SESSION_TTL_MS / 1000,
   });

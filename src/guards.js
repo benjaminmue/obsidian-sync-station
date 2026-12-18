@@ -9,6 +9,10 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 // dodged by spoofing X-Forwarded-For.
 export const LOGIN_FAILURE_LIMIT = 10;
 export const LOGIN_WINDOW_MS = 60_000;
+// Each window that ends with the limit reached doubles the next one, up to an
+// hour: a sustained guessing run gets 10 tries per hour (under 300 a day, not
+// 14400), while the owner is never locked out for longer than that.
+export const LOGIN_MAX_WINDOW_MS = 60 * 60_000;
 
 export function registerRequestGuards(app, { publicRoutes, isAuthed }) {
   // Requests that change something must come from the web UI itself. The
@@ -48,13 +52,23 @@ export function registerRequestGuards(app, { publicRoutes, isAuthed }) {
   });
 }
 
-// Counts failed sign-ins in a fixed window. `blocked()` is checked before the
-// password is verified, so a flood is refused before the expensive scrypt run.
-export function createLoginLimiter({ limit = LOGIN_FAILURE_LIMIT, windowMs = LOGIN_WINDOW_MS, now = Date.now } = {}) {
+// Counts failed sign-ins per window. `blocked()` is checked before the password
+// is verified, so a flood is refused before the expensive scrypt run. A window
+// that ended with the limit reached doubles the next window (see
+// LOGIN_MAX_WINDOW_MS); a window below the limit or a successful sign-in resets
+// it to `windowMs`.
+export function createLoginLimiter({
+  limit = LOGIN_FAILURE_LIMIT,
+  windowMs = LOGIN_WINDOW_MS,
+  maxWindowMs = LOGIN_MAX_WINDOW_MS,
+  now = Date.now,
+} = {}) {
   let windowStart = now();
+  let currentWindowMs = windowMs;
   let failures = 0;
   const roll = () => {
-    if (now() - windowStart >= windowMs) {
+    if (now() - windowStart >= currentWindowMs) {
+      currentWindowMs = failures >= limit ? Math.min(currentWindowMs * 2, maxWindowMs) : windowMs;
       windowStart = now();
       failures = 0;
     }
@@ -68,8 +82,13 @@ export function createLoginLimiter({ limit = LOGIN_FAILURE_LIMIT, windowMs = LOG
       roll();
       failures += 1;
     },
+    succeed() {
+      windowStart = now();
+      currentWindowMs = windowMs;
+      failures = 0;
+    },
     retryAfterSeconds() {
-      return Math.max(1, Math.ceil((windowStart + windowMs - now()) / 1000));
+      return Math.max(1, Math.ceil((windowStart + currentWindowMs - now()) / 1000));
     },
   };
 }

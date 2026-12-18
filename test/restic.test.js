@@ -66,3 +66,11 @@ test("maskRepository hides credentials in repository URLs", () => {
   assert.equal(restic.maskRepository("b2:bucket:path"), "b2:bucket:path");
   assert.equal(restic.maskRepository("rest:https://backup.lan:8000/user@x"), "rest:https://backup.lan:8000/user@x");
 });
+
+test("an option value with a leading dash reaches restic literally", { skip: !hasRestic ? "restic not installed" : false }, async () => {
+  config.saveSettings({ deviceName: "-dash-host", backup: { retention: 5 } });
+  const r = await restic.backup();
+  assert.equal(r.ok, true, r.error);
+  const snaps = await restic.snapshots();
+  assert.ok(snaps.some((s) => s.host === "-dash-host"), "hostname must be stored literally");
+});

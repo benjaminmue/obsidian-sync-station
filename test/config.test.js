@@ -65,3 +65,10 @@ test("a failed write leaves the previous settings.json intact", () => {
   assert.equal(readFileSync(file, "utf8"), before);
   assert.notEqual(config.loadSettings().deviceName, "never-written", "the cache must not run ahead of the file");
 });
+
+test("TRUSTED_PROXIES: unset trusts nobody, a list is passed on trimmed", () => {
+  assert.equal(config.parseTrustedProxies(undefined), false);
+  assert.equal(config.parseTrustedProxies(""), false);
+  assert.equal(config.parseTrustedProxies(" , "), false);
+  assert.deepEqual(config.parseTrustedProxies("172.17.0.1, 10.0.1.0/24"), ["172.17.0.1", "10.0.1.0/24"]);
+});

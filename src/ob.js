@@ -18,6 +18,14 @@ const OB_BIN = process.env.OB_BIN || "ob";
 // config volume so a container restart keeps the session.
 const childEnv = { ...process.env, HOME: OB_HOME };
 
+// Every option value travels as one `--name=value` argument. As a separate
+// argument, a value starting with "-" (a password, a vault name) depends on
+// the CLI parser to not read it as an option; the joined form is unambiguous.
+// ob's parser (commander) splits at the first "=", so "=" in the value is kept.
+function flag(name, value) {
+  return `--${name}=${value}`;
+}
+
 // Replaces every occurrence of the given secrets with ***. ob may echo a
 // password back in an error message, and its output reaches the UI and the
 // sync log.
@@ -75,8 +83,8 @@ export async function isInstalled() {
 }
 
 export function login({ email, password, mfa }) {
-  const args = ["login", "--email", email, "--password", password];
-  if (mfa) args.push("--mfa", mfa);
+  const args = ["login", flag("email", email), flag("password", password)];
+  if (mfa) args.push(flag("mfa", mfa));
   return run(args, [password, mfa]);
 }
 
@@ -110,14 +118,14 @@ export function setup({ vault, encryption, password, deviceName }) {
   if (encryption === "end-to-end" && !password) {
     return Promise.resolve({ ok: false, error: "encryption-password-required" });
   }
-  const args = ["sync-setup", "--vault", vault, "--path", VAULT_DIR];
-  if (encryption === "end-to-end") args.push("--password", password);
-  if (deviceName) args.push("--device-name", deviceName);
+  const args = ["sync-setup", flag("vault", vault), flag("path", VAULT_DIR)];
+  if (encryption === "end-to-end") args.push(flag("password", password));
+  if (deviceName) args.push(flag("device-name", deviceName));
   return run(args, [password]);
 }
 
 export function status() {
-  return run(["sync-status", "--path", VAULT_DIR]);
+  return run(["sync-status", flag("path", VAULT_DIR)]);
 }
 
 // --- Continuous sync supervision -------------------------------------------
@@ -128,6 +136,7 @@ let graceTimer = null;
 let intervalTimer = null; // interval-mode scheduler
 let oneShot = null; // the interval-mode `ob sync` child while one is in progress
 let nextRunAt = 0; // epoch ms of the next scheduled interval run (0 = none)
+let activeMinutes = 0; // interval of the running scheduler (0 = none)
 let wantRunning = false;
 let startedAt = 0;
 let quickFailures = 0;
@@ -274,7 +283,7 @@ export function startSync() {
 async function runOnce() {
   if (oneShot) return;
   pushLog("[station] running one-shot sync");
-  const { proc, done } = exec(["sync", "--path", VAULT_DIR]);
+  const { proc, done } = exec(["sync", flag("path", VAULT_DIR)]);
   oneShot = proc;
   const res = await done;
   oneShot = null;
@@ -296,9 +305,39 @@ async function runOnce() {
   }
 }
 
+// setInterval treats a delay above 2^31-1 ms (about 24.8 days) as 1 ms, so an
+// oversized interval in a hand-edited settings.json (read once at start; the
+// settings API never stores one) would start one-shot syncs back to back.
+export const MAX_INTERVAL_MINUTES = 1440;
+/**
+ * Interval sync period in whole minutes, as the scheduler uses it.
+ * @param {unknown} value stored `sync.intervalMinutes`; only numbers and numeric
+ *   strings count (Number() on a hand-written object such as {"toString": null}
+ *   throws, and /api/state calls this on every request)
+ * @returns {number} 5 for a missing, zero, non-numeric or non-finite value;
+ *   otherwise rounded and clamped to 1-MAX_INTERVAL_MINUTES, so 0.4 gives 1
+ */
+export function intervalMinutes(value) {
+  const n = typeof value === "number" || typeof value === "string" ? Number(value) : NaN;
+  if (!Number.isFinite(n) || n === 0) return 5;
+  return Math.min(MAX_INTERVAL_MINUTES, Math.max(1, Math.round(n)));
+}
+
+/**
+ * Interval of the running interval scheduler. It differs from the saved value
+ * when that value was normalized at start (50000 runs as 1440) or changed by a
+ * saveSettings() that did not re-arm the timer (settings are cached in the
+ * process); the settings route compares against it.
+ * @returns {number|null} minutes the armed timer uses, or null when none runs
+ */
+export function activeIntervalMinutes() {
+  return intervalTimer ? activeMinutes : null;
+}
+
 function startInterval() {
-  const minutes = Math.max(1, Number(loadSettings().sync?.intervalMinutes) || 5);
+  const minutes = intervalMinutes(loadSettings().sync?.intervalMinutes);
   const ms = minutes * 60000;
+  activeMinutes = minutes;
   pushLog(`[station] interval sync every ${minutes} min`);
   runOnce(); // run immediately, then on the interval
   nextRunAt = Date.now() + ms;
@@ -312,7 +351,7 @@ function startInterval() {
 // Continuous mode: ob's own long-running watcher, supervised with restart.
 function startContinuous() {
   startedAt = Date.now();
-  child = spawn(OB_BIN, ["sync", "--path", VAULT_DIR, "--continuous"], {
+  child = spawn(OB_BIN, ["sync", flag("path", VAULT_DIR), "--continuous"], {
     env: childEnv,
   });
   // Once a run stays healthy past the grace window, clear the startup-failure
@@ -403,6 +442,7 @@ export async function stopSync() {
     intervalTimer = null;
   }
   nextRunAt = 0;
+  activeMinutes = 0;
   // Resolve only once both the continuous child and an in-flight interval
   // one-shot have actually exited. A caller that restarts (a mode change)
   // must not race a still-alive process, and a restore into the vault must

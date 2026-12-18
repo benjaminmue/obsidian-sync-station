@@ -5,6 +5,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-20
+
+### Added
+- **Smoke test before every merge into beta** (job `Smoke` in the security workflow, `smoke/run.sh`,
+  settings in `smoke.json`): the image is built and started twice, fresh and over the volumes the
+  published `:beta` image left behind, with the health probe and a log free of errors. The Hermes
+  release bot merges dependency updates and small fixes into beta on its own only after this job
+  passed, on the pull request and on the last beta build.
+
+### Changed
+- **restic options are passed as `--name=value`** (`--host`, `--tag`, `--target`, `--keep-last`), and the vault path follows `--`. A value with a leading `-`, such as a device name, can no longer be read as a separate option.
+- **The `ob` client is pinned (obsidian-headless 0.0.14).** Until now every fresh container and
+  every reinstall after a Node.js upgrade pulled whatever `latest` was, without a lockfile. The
+  version now lives in `ob-client/package.json` with its lockfile; the image carries only these two
+  files and the entrypoint installs them with `npm ci` into `/config/ob-client`, integrity-checked.
+  A different pinned version or Node.js ABI triggers a reinstall on start; the login in
+  `/config/ob-home` stays. Dependabot watches `ob-client/`, and the security workflow audits it.
+  The first start after the update installs the client once more and removes the old
+  `/config/npm-global`.
+- **Values are passed to `ob` as `--option=value`.** A password, vault name or device name that
+  starts with `-` can no longer be mistaken for an option, independent of the CLI's parser.
+
+### Fixed
+- **Interval sync no longer runs back to back after a hand-edited interval.** A very large
+  `intervalMinutes` in `settings.json` (the web UI never stores one) gave a timer delay over
+  2^31-1 ms, about 35,791 minutes, which Node.js runs every millisecond. The interval is now kept
+  on start to 1-1440 minutes, the range the settings API accepts.
+
+### Security
+- **Security headers on every response:** Content-Security-Policy (`'self'` only,
+  `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer`. Inline styles in the UI moved to CSS classes.
+- **Proxy trust is opt-in:** `X-Forwarded-*` headers only count from addresses in the new
+  `TRUSTED_PROXIES` variable. Up to 0.6.8 every proxy was trusted. Behind an HTTPS reverse
+  proxy, set it to keep the `Secure` session cookie.
+- **Sign-in limiter backs off:** every window that ends at 10 failures doubles the next one, up
+  to one hour, so sustained guessing drops from about 14400 to under 300 tries a day.
+- **CI:** tests run in the security gate, the image is published only after the whole gate
+  passed, actions are pinned to commit SHAs, the gitleaks download is checksum-verified.
+
 ## [0.6.8] - 2026-11-27
 
 ### Changed

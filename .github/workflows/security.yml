@@ -8,6 +8,8 @@ on:
     branches: [main, beta]
   pull_request:
   workflow_dispatch:
+  # docker-publish.yml runs this whole gate before it builds and pushes an image.
+  workflow_call:
   schedule:
     # Monday morning: new advisories land against dependencies that have not
     # changed since the last commit. Without this the finding waits for the
@@ -22,15 +24,22 @@ jobs:
     name: Secrets
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0          # gitleaks needs the whole history
 
       - name: Install gitleaks
+        # Same pattern as Trivy: download to a file and check a pinned checksum
+        # before unpacking. A piped `curl | tar` would also hide a failed download.
+        shell: bash
         run: |
+          set -euo pipefail
           VERSION=8.30.1
-          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz" \
-            | tar -xz -C /usr/local/bin gitleaks
+          SHA256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          curl -sSLo gitleaks.tgz --retry 3 "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SHA256}  gitleaks.tgz" | sha256sum -c -
+          tar -xzf gitleaks.tgz -C /usr/local/bin gitleaks
+          rm gitleaks.tgz
           gitleaks version
 
       - name: Scan the full history
@@ -60,12 +69,41 @@ jobs:
             exit 1
           fi
 
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Install restic
+        # test/restic.test.js skips itself without the binary; the skip check
+        # below would then fail the job, so the CI provides it.
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq restic
+
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+
+      - name: npm test
+        # pipefail: without it the tee would hide a failing test run. A skipped
+        # or todo test fails the job too, so a test cannot be switched off quietly.
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm test 2>&1 | tee test-output.txt
+          if ! grep -qE '^ℹ skipped 0$' test-output.txt || ! grep -qE '^ℹ todo 0$' test-output.txt; then
+            echo "::error::Skipped or todo tests found"
+            exit 1
+          fi
+
   dependencies:
     name: Dependencies
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
 
@@ -74,11 +112,15 @@ jobs:
         # weekly business, not a reason to block a pull request.
         run: npm audit --audit-level=high
 
+      - name: npm audit (ob client)
+        # The pinned obsidian-headless tree the entrypoint installs at start.
+        run: npm audit --audit-level=high --prefix ob-client
+
   image:
     name: Image
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build the image
         # --pull and --no-cache: the scan must see what a release build ships
@@ -102,3 +144,24 @@ jobs:
         run: |
           trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
             --ignorefile .trivyignore.yaml --exit-code 1 oss-scan:${{ github.sha }}
+
+  smoke:
+    name: Smoke
+    # Builds the image and starts it twice with smoke/run.sh: fresh, and over the
+    # volumes the published :beta image left behind (settings in smoke.json). The
+    # Hermes release bot merges into beta on its own only when this job passed,
+    # on the pull request and on the last beta build. Not on the weekly schedule:
+    # nothing new to start there.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build --pull -t oss-smoke:${{ github.sha }} .
+
+      - name: Fresh start and upgrade from :beta
+        run: smoke/run.sh oss-smoke:${{ github.sha }}

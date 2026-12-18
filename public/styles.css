@@ -154,3 +154,11 @@ footer .sep { margin: 0 8px; opacity: 0.6; }
 .spread { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .kv { font-size: 13px; color: var(--text-muted); }
 .kv b { color: var(--text); }
+
+/* Layout helpers. The Content-Security-Policy (style-src 'self') blocks inline
+   style attributes, so one-off adjustments live here as classes. */
+.card .m-0 { margin: 0; }  /* beats .card h2 */
+.mt-8 { margin-top: 8px; }
+.mt-12 { margin-top: 12px; }
+.row.align-end { align-items: flex-end; }
+.logs.logs-short { max-height: 160px; }

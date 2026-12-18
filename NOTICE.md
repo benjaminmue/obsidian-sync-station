@@ -11,8 +11,10 @@ proprietary Obsidian software, all rights reserved. Therefore:
 
 - **This project does not bundle or redistribute `obsidian-headless`.** The
   container installs it from the official npm registry at runtime
-  (`docker-entrypoint.sh`), into the persistent config volume. Only this
-  project's own (MIT-licensed) code is distributed in the image.
+  (`docker-entrypoint.sh`), into the persistent config volume, at the version
+  pinned in `ob-client/` (the image carries that manifest and lockfile, no
+  Obsidian code). Only this project's own (MIT-licensed) code is distributed
+  in the image.
 - Using it requires an **active Obsidian Sync subscription** and acceptance of
   Obsidian's Terms of Service.
 - This is an independent, unofficial project. It is not affiliated with,

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import Fastify from "fastify";
-import { registerRequestGuards, createLoginLimiter } from "../src/guards.js";
+import { registerRequestGuards, createLoginLimiter, LOGIN_MAX_WINDOW_MS } from "../src/guards.js";
 
 // A stand-in for the session check: a request is signed in when it carries
 // the header below. The guards only need a yes or no.
@@ -67,4 +67,61 @@ test("the login limiter blocks after the limit and opens again with the next win
   assert.equal(limiter.retryAfterSeconds(), 1);
   t = 1000;
   assert.equal(limiter.blocked(), false);
+});
+
+// Uses up the current window, then returns how long the limiter blocks.
+function exhaust(limiter, limit) {
+  for (let i = 0; i < limit; i++) limiter.fail();
+  assert.equal(limiter.blocked(), true);
+  return limiter.retryAfterSeconds();
+}
+
+test("each exhausted window doubles the next one, up to the ceiling", () => {
+  let t = 0;
+  const limiter = createLoginLimiter({ limit: 2, windowMs: 1000, maxWindowMs: 4000, now: () => t });
+  assert.equal(exhaust(limiter, 2), 1);
+  t += 1000;
+  assert.equal(exhaust(limiter, 2), 2);
+  t += 2000;
+  assert.equal(exhaust(limiter, 2), 4);
+  t += 4000;
+  assert.equal(exhaust(limiter, 2), 4, "capped at maxWindowMs");
+});
+
+test("a calm window or a successful sign-in resets the window", () => {
+  let t = 0;
+  const limiter = createLoginLimiter({ limit: 2, windowMs: 1000, maxWindowMs: 8000, now: () => t });
+  exhaust(limiter, 2);
+  t += 1000;
+  exhaust(limiter, 2);
+  t += 2000;
+  // One failure only: the next window starts at the base length again.
+  limiter.fail();
+  t += 4000;
+  assert.equal(exhaust(limiter, 2), 1);
+
+  t += 1000;
+  exhaust(limiter, 2);
+  t += 2000;
+  assert.equal(limiter.blocked(), false);
+  limiter.succeed();
+  assert.equal(exhaust(limiter, 2), 1);
+});
+
+test("the default limits allow at most 10 failures per hour under sustained guessing", () => {
+  let t = 0;
+  const limiter = createLoginLimiter({ now: () => t });
+  let failures = 0;
+  const day = 24 * 60 * 60_000;
+  while (t < day) {
+    if (limiter.blocked()) {
+      t += limiter.retryAfterSeconds() * 1000;
+    } else {
+      limiter.fail();
+      failures += 1;
+    }
+  }
+  // 7 doubling windows (1..32 min) then one-hour windows for the rest of the day.
+  assert.ok(failures <= 300, `${failures} failures in a day`);
+  assert.equal(LOGIN_MAX_WINDOW_MS, 60 * 60_000);
 });
