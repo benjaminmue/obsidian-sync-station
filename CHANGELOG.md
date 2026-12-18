@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-20
+
 ### Added
 - **Smoke test before every merge into beta** (job `Smoke` in the security workflow, `smoke/run.sh`,
   settings in `smoke.json`): the image is built and started twice, fresh and over the volumes the
