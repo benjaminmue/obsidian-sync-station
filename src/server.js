@@ -346,15 +346,34 @@ async function boot() {
   // Fail closed: with unreadable settings the vault link, sync mode and
   // backup retention are unknown, and defaults could prune good snapshots.
   if (settingsUnreadable()) return;
-  const settings = loadSettings();
-  if (settings.vaultLinked && (await ob.isInstalled())) {
-    await resolveVaultName();
-    if (settings.autoStartSync) {
-      log.info("auto-starting sync");
-      ob.startSync();
+  if (loadSettings().vaultLinked) {
+    if (await ob.isInstalled()) {
+      await autoStart();
+    } else {
+      // The entrypoint is still installing the client (first start after an
+      // upgrade or a Node.js ABI change). Start once it is there, without
+      // holding up the backup schedule below.
+      log.info("waiting for the obsidian-headless install before auto-start");
+      ob.waitUntilInstalled()
+        .then((ready) => {
+          if (ready) return autoStart();
+          log.warn("obsidian-headless did not become available, sync not auto-started");
+        })
+        .catch((err) => log.error("auto-start failed", { error: err.message }));
     }
   }
   if (BACKUP_ENABLED) backup.schedule();
+}
+
+async function autoStart() {
+  await resolveVaultName();
+  // Read again: the settings may have changed while the client was installing.
+  if (settingsUnreadable()) return;
+  const settings = loadSettings();
+  if (settings.vaultLinked && settings.autoStartSync) {
+    log.info("auto-starting sync");
+    ob.startSync();
+  }
 }
 
 async function main() {

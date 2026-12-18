@@ -32,6 +32,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   `intervalMinutes` in `settings.json` (the web UI never stores one) gave a timer delay over
   2^31-1 ms, about 35,791 minutes, which Node.js runs every millisecond. The interval is now kept
   on start to 1-1440 minutes, the range the settings API accepts.
+- **Sync starts on its own after the client is reinstalled.** On the first start after the
+  update from 0.6.8, or after a Node.js upgrade, the client is installed in the background while
+  the web UI is already up. Auto-start checked for the client only once at that moment, so a
+  linked vault stayed unsynced until it was started by hand or the container restarted. It now
+  waits for the install (up to 30 minutes) and then starts.
 
 ### Security
 - **Security headers on every response:** Content-Security-Policy (`'self'` only,
