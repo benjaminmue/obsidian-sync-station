@@ -24,6 +24,6 @@
     "@fastify/cookie": "^11.1.6",
     "@fastify/static": "^11.0.0",
     "fastify": "^5.12.10",
-    "node-cron": "^4.6.0"
+    "node-cron": "^4.6.2"
   }
 }
